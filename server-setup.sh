@@ -11,9 +11,10 @@ fi
 export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 
-echo "=== Installing Node.js 20 ==="
-if ! command -v node &> /dev/null; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash -
+echo "=== Installing Node.js 24 LTS ==="
+# Upgrade installs older than 24 too (Node 20 is end-of-life)
+if ! command -v node &> /dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 24 ]; then
+  curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -
   sudo apt-get install -y nodejs
 fi
 
