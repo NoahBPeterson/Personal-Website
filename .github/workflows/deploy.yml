@@ -30,7 +30,6 @@ jobs:
           script: |
             export PATH="/home/ubuntu/.bun/bin:$PATH"
             command -v bun || curl -fsSL https://bun.sh/install | bash
-            command -v ucode-lsp || sudo npm install -g ucode-lsp
 
       - name: Copy files to server
         uses: appleboy/scp-action@v0.1.7
