@@ -1,14 +1,15 @@
 #!/bin/bash
 # Set up a fresh Ubuntu 26.04 (or 24.04) Lightsail instance for this site.
 #
-#   bash server-setup.sh          # packages, swap, Bun, .NET, nginx (HTTP only)
+#   bash server-setup.sh          # packages, swap, nginx (HTTP only)
 #   bash server-setup.sh --tls    # after DNS / the static IP points here:
 #                                 # Let's Encrypt certificate, HTTPS, HTTP/2
 #
-# Safe to re-run. The GitHub deploy workflow installs the app itself and its
-# systemd unit; point the LIGHTSAIL_* repo secrets at this machine first.
+# Safe to re-run. The GitHub deploy workflow copies the built site to
+# /var/www/html; point the LIGHTSAIL_* repo secrets at this machine first.
 #
-# No Node.js here on purpose: the backend and the ucode-lsp bridge run on Bun.
+# The site is fully static (Lox and the ucode language server run in the
+# browser), so this machine needs nginx and nothing else.
 
 set -euo pipefail
 
@@ -42,27 +43,16 @@ echo "=== System packages ==="
 export DEBIAN_FRONTEND=noninteractive
 sudo -E apt-get update
 sudo -E apt-get -y full-upgrade
-# dotnet-runtime-10.0 installs to /usr/lib/dotnet, the path app.js calls.
-# Lox.dll targets net6.0; its runtimeconfig rolls forward to the newest runtime.
-sudo -E apt-get install -y nginx certbot python3-certbot-nginx dotnet-runtime-10.0 \
-  unattended-upgrades curl unzip ca-certificates
+sudo -E apt-get install -y nginx certbot python3-certbot-nginx unattended-upgrades ca-certificates
 
 echo "=== Automatic security updates ==="
 printf '%s\n' 'APT::Periodic::Update-Package-Lists "1";' 'APT::Periodic::Unattended-Upgrade "1";' \
   | sudo tee /etc/apt/apt.conf.d/20auto-upgrades > /dev/null
 sudo systemctl enable --now unattended-upgrades
 
-echo "=== Bun ==="
-export BUN_INSTALL="$HOME/.bun"
-export PATH="$BUN_INSTALL/bin:$PATH"
-if ! command -v bun &> /dev/null; then
-  curl -fsSL https://bun.sh/install | bash
-fi
-bun --version
-
-echo "=== App directories ==="
-mkdir -p ~/app/webserver/ucode-workspace
 sudo mkdir -p /var/www/html
+# Serve the precompressed .gz files the Lox WebAssembly runtime ships with.
+echo 'gzip_static on;' | sudo tee /etc/nginx/conf.d/gzip-static.conf > /dev/null
 
 echo "=== nginx site ==="
 # HTTP only for now; `--tls` adds the certificate, the redirect and HTTP/2.
@@ -95,39 +85,16 @@ server {
         try_files $uri =404;
     }
 
+    # The Lox interpreter (WebAssembly). File names are hashed except the two
+    # entry scripts, which change on every build.
+    location /lox/ {
+        types { application/wasm wasm; text/javascript js; }
+        try_files $uri =404;
+    }
+
     # HTML entry points change on every deploy. Let browsers revalidate.
     location = /index.html {
         add_header Cache-Control "no-cache";
-    }
-
-    # API proxy
-    location /loxOutput {
-        proxy_pass http://127.0.0.1:5001;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-
-    location /loxExamples {
-        proxy_pass http://127.0.0.1:5001;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-
-    location /ucodeExamples {
-        proxy_pass http://127.0.0.1:5001;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-
-    # WebSocket proxy for ucode-lsp bridge
-    location /lsp {
-        proxy_pass http://127.0.0.1:6005;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_read_timeout 86400;
     }
 }
 NGINX

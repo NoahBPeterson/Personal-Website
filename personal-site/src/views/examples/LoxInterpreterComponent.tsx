@@ -15,84 +15,34 @@
 * The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import {Button, Card, CardBody, Row, Col } from "reactstrap";
 import SyntaxHighlighter from '../../components/SyntaxHighlighter/SyntaxHighlighter';
-
-function apiBase(): string {
-	const hostname = window.location.hostname || "localhost";
-	const protocol = window.location.protocol;
-	if (window.location.port !== "" && window.location.port !== "80" && window.location.port !== "443") {
-		return `${protocol}//${hostname}:5001`;
-	}
-	return `${protocol}//${hostname}`;
-}
+import { loxExamples } from '../../examples/programs';
+import { runLox } from './loxRunner';
 
 export default function LoxInterpreterComponent() {
 	const [programText, setProgramText] = useState('print "Hello, world!";');
 	const [programResult, setProgramResult] = useState('');
-	const [programExamples, setProgramExamples] = useState<JSX.Element[]>([]);
-	const [exampleText, setExampleText] = useState('');
-	const fetchedRef = useRef(false);
+	const [running, setRunning] = useState(false);
 
 	const runProgram = async () => {
-		const result = await fetch(`${apiBase()}/loxOutput`, {
-			method: 'post',
-			body: JSON.stringify({ text: programText }),
-			headers: {
-				'Content-Type': 'application/json',
-			}
-		});
-		const text = await result.text();
+		if (running) return;
+		setRunning(true);
+		setProgramResult(programResult ? programResult : 'Loading the Lox interpreter…');
 		try {
-			const parsed = JSON.parse(text);
-			if (typeof parsed === 'object' && parsed.error) {
-				setProgramResult("Error");
-			} else {
-				setProgramResult(typeof parsed === 'string' ? parsed : text);
-			}
-		} catch {
-			setProgramResult(text);
+			setProgramResult(await runLox(programText));
+		} catch (err) {
+			setProgramResult(`Error: ${err instanceof Error ? err.message : String(err)}`);
+		} finally {
+			setRunning(false);
 		}
-	}
-	
-	const getExamples = async () => {
-		if (fetchedRef.current) return;
-		fetchedRef.current = true;
-		const result = await fetch(`${apiBase()}/loxExamples`, {
-			method: 'get',
-			headers: {
-			'Content-Type': 'application/json',
-			}
-		});
-		
-		const body = await result.json();
-		const items = [];
-		for(const [index, value] of body.entries ()) {
-			
-			items.push(
-				<option 
-					style={{cursor:'pointer'}}
-					value={index} key={index}
-					onTouchStart={() => getExampleText(index)}
-					onChange={() => function(){}}
-					onClick={() => getExampleText(index)}>
-						{value}
-				</option>
-			)
-		}
-		setProgramExamples(items);
-	}
+	};
 
-	const getExampleText = async (chosenExample: number) => {
-		const result = await fetch(`${apiBase()}/loxExamples/${chosenExample}`, {
-			method: 'post',
-		});
-		const body = await result.text();
-		setProgramText(body);
-	}
-
-	useEffect(() => { getExamples(); }, []);
+	const loadExample = async (index: number) => {
+		const example = loxExamples[index];
+		if (example) setProgramText(await example.load());
+	};
 
 	return (
 	<>
@@ -132,15 +82,14 @@ export default function LoxInterpreterComponent() {
 		</Card>
 		<Row>
 			<Col>
-				<Button className="btn-round" color="primary" size="lg" onClick={() => runProgram()}>
-					Run
+				<Button className="btn-round" color="primary" size="lg" onClick={() => runProgram()} disabled={running}>
+					{running ? 'Running…' : 'Run'}
 				</Button>
 			</Col>
 			<Col md="6" className="d-flex justify-content-end">
 				<select  
 					name="options"
-					onClick={() => getExamples()}
-					onChange={e => {getExamples(); getExampleText(parseInt(e.target.value));}}
+					onChange={e => loadExample(parseInt(e.target.value))}
 					className="form-control font-mono"
 					style={{
 						background: "#1a1a1a",
@@ -169,17 +118,17 @@ export default function LoxInterpreterComponent() {
 						display: "flex",
 						alignItems: "center"
 					}}>Example Programs</option>
-					{programExamples.map(option => React.cloneElement(option, {
-						style: { 
-							background: "#1a1a1a", 
-							color: "#e5e5e5", 
+					{loxExamples.map((example, index) => (
+						<option value={index} key={example.name} style={{
+							background: "#1a1a1a",
+							color: "#e5e5e5",
 							cursor: "pointer",
 							padding: "0.75rem 1rem",
 							height: "3rem",
 							display: "flex",
 							alignItems: "center"
-						}
-					}))}
+						}}>{example.name}</option>
+					))}
 				</select>
 			</Col>
 		</Row>	

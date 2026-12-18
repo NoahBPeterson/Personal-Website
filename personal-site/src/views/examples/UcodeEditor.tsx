@@ -7,7 +7,9 @@ import React, { useEffect, useRef } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/edcore.main";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import "monaco-editor/min/vs/editor/editor.main.css";
-import ReconnectingWebSocket from "reconnecting-websocket";
+// The ucode language server runs in the visitor's browser as a Web Worker
+// (no backend), built from vendor/ucode-lsp by scripts/ucode-lsp-worker.
+import lspWorkerUrl from "../../../generated/ucode-lsp.worker.js?url";
 
 (self as any).MonacoEnvironment = {
 	getWorker: () => new EditorWorker(),
@@ -25,18 +27,26 @@ type JSONRPCMessage = {
 	error?: { code: number; message: string; data?: any };
 };
 
+// Talks JSON-RPC to the language server worker. The worker (~370 KB gzipped)
+// starts on start(); messages sent before then are queued, so the editor can
+// open its document right away and the download waits until it's visible.
 class LspConnection {
-	private socket: ReconnectingWebSocket;
+	private worker: Worker | null = null;
+	private queue: JSONRPCMessage[] = [];
 	private nextId = 1;
 	private pending = new Map<number, { resolve: (v: any) => void; reject: (e: any) => void }>();
 	private notificationHandlers = new Map<string, (params: any) => void>();
     private requestHandlers = new Map<string, (params: any) => Promise<any> | any>();
 
-	constructor(url: string) {
-		this.socket = new ReconnectingWebSocket(url, [], { maxRetries: 10 });
-        this.socket.addEventListener('message', (event: MessageEvent) => { void (async () => {
+	constructor(private workerUrl: string) {}
+
+	start(): void {
+		if (this.worker) return;
+		this.worker = new Worker(this.workerUrl);
+		this.worker.addEventListener('error', (e) => console.error('ucode language server failed', e.message));
+        this.worker.addEventListener('message', (event: MessageEvent) => { void (async () => {
 			try {
-				const msg: JSONRPCMessage = JSON.parse(event.data);
+				const msg: JSONRPCMessage = event.data;
                 // Response from server to a request we sent
                 if (msg.id !== undefined && (msg.result !== undefined || msg.error)) {
 					const waiter = this.pending.get(msg.id as number);
@@ -51,10 +61,10 @@ class LspConnection {
                     try {
                         const result = handler ? await handler(msg.params) : null;
                         const response: JSONRPCMessage = { jsonrpc: '2.0', id: msg.id, result };
-                        this.socket.send(JSON.stringify(response));
+                        this.post(response);
                     } catch (err: any) {
                         const error: JSONRPCMessage = { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: String(err?.message || err) } };
-                        this.socket.send(JSON.stringify(error));
+                        this.post(error);
                     }
                 // Notification from server
                 } else if (msg.method) {
@@ -62,23 +72,31 @@ class LspConnection {
                     if (handler) handler(msg.params);
 				}
 			} catch (e) {
-				console.error('LSP message parse error', e);
+				console.error('LSP message handling error', e);
 			}
 		})(); });
+		for (const message of this.queue) this.worker.postMessage(message);
+		this.queue = [];
+	}
+
+	private post(message: JSONRPCMessage): void {
+		if (this.worker) this.worker.postMessage(message);
+		else this.queue.push(message);
 	}
 
 	sendRequest(method: string, params: any): Promise<any> {
 		const id = this.nextId++;
 		const message: JSONRPCMessage = { jsonrpc: '2.0', id, method, params };
-		this.socket.send(JSON.stringify(message));
-		return new Promise((resolve, reject) => {
+		const response = new Promise((resolve, reject) => {
 			this.pending.set(id, { resolve, reject });
 		});
+		this.post(message);
+		return response;
 	}
 
 	sendNotification(method: string, params: any): void {
 		const message: JSONRPCMessage = { jsonrpc: '2.0', method, params };
-		this.socket.send(JSON.stringify(message));
+		this.post(message);
 	}
 
 	onNotification(method: string, handler: (params: any) => void): void {
@@ -88,17 +106,12 @@ class LspConnection {
     onRequest(method: string, handler: (params: any) => Promise<any> | any): void {
         this.requestHandlers.set(method, handler);
     }
-}
 
-function createUrl(): string {
-	const hostname = window.location.hostname || "localhost";
-	const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-	// In dev (Vite on 5173), connect directly to the LSP bridge port
-	// In production (served by nginx on 80/443), use the /lsp proxy path
-	if (window.location.port !== "" && window.location.port !== "80" && window.location.port !== "443") {
-		return `${protocol}://${hostname}:6005`;
+	dispose(): void {
+		this.worker?.terminate();
+		this.queue = [];
+		this.pending.clear();
 	}
-	return `${protocol}://${hostname}/lsp`;
 }
 
 // Map TextMate scopes to Monaco token types for vs-dark theme
@@ -262,8 +275,17 @@ export default function UcodeEditor({ value, onChange }: UcodeEditorProps) {
 		});
 		editorRef.current = editor;
 
-        const url = createUrl();
-        const lsp = new LspConnection(url);
+        const lsp = new LspConnection(lspWorkerUrl);
+		// Start the language server once the editor is near the viewport, so a
+		// page that merely contains it (the home page's ucode section) doesn't
+		// download the worker for visitors who never scroll there.
+		const visibility = new IntersectionObserver((entries) => {
+			if (entries.some((e) => e.isIntersecting)) {
+				lsp.start();
+				visibility.disconnect();
+			}
+		});
+		visibility.observe(element);
 
 		const uri = "inmemory://model.uc";
 		let version = 1;
@@ -491,6 +513,8 @@ export default function UcodeEditor({ value, onChange }: UcodeEditorProps) {
 
 		return () => {
 			disposables.forEach(d => d.dispose());
+			visibility.disconnect();
+			lsp.dispose();
 			editorRef.current = null;
 			editor.dispose();
 			model.dispose();

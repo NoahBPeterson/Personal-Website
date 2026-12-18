@@ -30,62 +30,10 @@ import {
 	NavLink,
 } from "reactstrap";
 
-import UcodeEditor from "../examples/UcodeEditor";
 import UcodeLspComponent from "../examples/UcodeLspComponent";
-
-function apiBase(): string {
-	const hostname = window.location.hostname || "localhost";
-	const protocol = window.location.protocol;
-	if (window.location.port !== "" && window.location.port !== "80" && window.location.port !== "443") {
-		return `${protocol}//${hostname}:5001`;
-	}
-	return `${protocol}//${hostname}`;
-}
 
 export default function UcodeLspSection() {
 	const [textTabs, setTextTabs] = React.useState(4);
-	const [programText, setProgramText] = React.useState('// Try hovering over functions to see types!\nlet double = x => x * 2;\nlet nums = [1, 2, 3, 4, 5];\n\nlet doubled = map(nums, double);\nlet evens = filter(nums, x => x % 2 == 0);\n\nprintf(\"Doubled: %s\\n\", join(\", \", map(doubled, x => \"\" + x)));\nprintf(\"Evens: %s\\n\", join(\", \", map(evens, x => \"\" + x)));');
-	const [programExamples, setProgramExamples] = React.useState<JSX.Element[]>([]);
-	const [exampleText, setExampleText] = React.useState('');
-
-	const getExamples = async () => {
-		if(programExamples.length > 0) return;
-		const result = await fetch(`${apiBase()}/ucodeExamples`, {
-			method: 'get',
-			headers: {
-				'Content-Type': 'application/json',
-			}
-		});
-		const body = await result.json();
-		const items = [] as JSX.Element[];
-		for(const [index, value] of body.entries()) {
-			items.push(
-				<option 
-					style={{cursor:'pointer'}}
-					value={index} key={index}
-					onTouchStart={() => getExampleText(index)}
-					onClick={() => getExampleText(index)}>
-						{value}
-				</option>
-			)
-		}
-		setProgramExamples(items);
-	}
-
-	const getExampleText = async (chosenExample: number) => {
-		const result = await fetch(`${apiBase()}/ucodeExamples/${chosenExample}`, {
-			method: 'post',
-			body: JSON.stringify({ string: exampleText }),
-			headers: {
-				'Content-Type': 'application/json',
-				'Accept': 'application/json',
-			}
-		});
-		const body = await result.json();
-		setProgramText(body);
-	}
-
-	React.useEffect(() => { getExamples(); }, []);
 	return (
 	<div className="section section-tabs">
 		<Container>

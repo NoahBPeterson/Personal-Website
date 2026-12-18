@@ -1,0 +1,19 @@
+<!-- Compiles csLox (vendor/csLox, a git submodule, unchanged) to WebAssembly
+     with a Run(source) export. Built by build.mjs; needs only the .NET 10 SDK. -->
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <StartupObject>LoxWasm.Program</StartupObject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <LoxSource Condition="'$(LoxSource)' == ''">$(MSBuildThisFileDirectory)../../vendor/csLox</LoxSource>
+    <!-- csLox predates nullable/browser analyzers; its Main (threads, stdin) is never called here. -->
+    <NoWarn>$(NoWarn);CS8981;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(LoxSource)/Lox/**/*.cs" />
+  </ItemGroup>
+</Project>

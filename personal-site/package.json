@@ -26,7 +26,6 @@
     "react-dom": "18.0.0",
     "react-router-dom": "6.3.0",
     "reactstrap": "^9.2.3",
-    "reconnecting-websocket": "^4.4.0",
     "sass": "^1.72.0",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.3.2",
@@ -36,14 +35,15 @@
     "jquery": "3.6.0",
     "typescript": "^5.9.3"
   },
-  "proxy": "http://noahpeterson.me:5000/",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build && node scripts/prerender.mjs",
+    "dev": "node scripts/ucode-lsp-worker/build.mjs && node scripts/lox-wasm/build.mjs --if-missing && vite",
+    "build": "node scripts/ucode-lsp-worker/build.mjs && node scripts/lox-wasm/build.mjs && vite build && node scripts/prerender.mjs",
     "diagrams": "node scripts/render-diagrams.mjs",
     "preview": "vite preview",
     "test:e2e": "playwright test",
-    "install:clean": "rm -rf node_modules/ && rm -rf bun.lockb && bun install && bun start"
+    "install:clean": "rm -rf node_modules/ && rm -rf bun.lockb && bun install && bun start",
+    "ucode-worker": "node scripts/ucode-lsp-worker/build.mjs",
+    "lox-wasm": "node scripts/lox-wasm/build.mjs"
   },
   "eslintConfig": {
     "extends": [
@@ -77,6 +77,8 @@
     "@types/reactstrap": "^8.7.2",
     "@vitejs/plugin-react": "^4.2.1",
     "beasties": "^0.4.2",
+    "esbuild": "^0.25.12",
+    "path-browserify": "^1.0.1",
     "purgecss": "^8.0.0",
     "remark-frontmatter": "^5.0.0",
     "remark-gfm": "^4.0.1",

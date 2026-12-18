@@ -12,6 +12,8 @@
 
 # production
 /build
+# scripts/ucode-lsp-worker/build.mjs output
+/generated
 
 # misc
 .DS_Store
@@ -24,4 +26,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .eslintcache
-*.url
+*.url# scripts/lox-wasm/build.mjs output
+/public/lox
+/scripts/lox-wasm/bin
+/scripts/lox-wasm/obj

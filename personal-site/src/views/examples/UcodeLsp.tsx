@@ -26,14 +26,10 @@ import UcodeLspComponent from "./UcodeLspComponent";
 export default function UcodeLsp(): JSX.Element {
     const [squares1to6, setSquares1to6] = useState("");
     const [squares7and8, setSquares7and8] = useState("");
-    const [programText, setProgramText] = useState('// Try hovering over functions to see types!\nlet double = x => x * 2;\nlet nums = [1, 2, 3, 4, 5];\n\nlet doubled = map(nums, double);\nlet evens = filter(nums, x => x % 2 == 0);\n\nprintf("Doubled: %s\\n", join(", ", map(doubled, x => "" + x)));\nprintf("Evens: %s\\n", join(", ", map(evens, x => "" + x)));');
-    const [programExamples, setProgramExamples] = useState<JSX.Element[]>([]);
-    const [exampleText, setExampleText] = useState('');
 
     React.useEffect(() => {
         document.body.classList.toggle("register-page");
         document.documentElement.addEventListener("mousemove", followCursor);
-        getExamples();
         return function cleanup() {
             document.body.classList.toggle("register-page");
             document.documentElement.removeEventListener("mousemove", followCursor);
@@ -58,43 +54,6 @@ export default function UcodeLsp(): JSX.Element {
             "deg)"
         );
     };
-
-    const getExamples = async () => {
-        if(programExamples.length > 0) return;
-        const result = await fetch('http://noahpeterson.me:5000/ucodeExamples', {
-            method: 'get',
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        });
-        const body = await result.json();
-        const items = [] as JSX.Element[];
-        for(const [index, value] of body.entries()) {
-            items.push(
-                <option 
-                    style={{cursor:'pointer'}}
-                    value={index} key={index}
-                    onTouchStart={() => getExampleText(index)}
-                    onClick={() => getExampleText(index)}>
-                    {value}
-                </option>
-            )
-        }
-        setProgramExamples(items);
-    }
-
-    const getExampleText = async (chosenExample: number) => {
-        const result = await fetch('http://noahpeterson.me:5000/ucodeExamples/'+chosenExample, {
-            method: 'post',
-            body: JSON.stringify({ string: exampleText }),
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-            }
-        });
-        const body = await result.json();
-        setProgramText(body);
-    }
 
     return (
         <>
@@ -121,52 +80,6 @@ export default function UcodeLsp(): JSX.Element {
                                                 <i className="fab fa-github"><i style={{fontSize: "0.5rem"}}>&nbsp;</i>NoahBPeterson/ucode-lsp</i>
                                             </a>
                                         </p>
-                                        <div className="mt-3">
-                                            <select  
-                                                name="options"
-                                                onClick={() => getExamples()}
-                                                onChange={e => {getExamples(); getExampleText(parseInt(e.target.value));}}
-                                                className="form-control font-mono"
-                                                style={{
-                                                    background: "#1a1a1a",
-                                                    color: "#e5e5e5",
-                                                    borderColor: "#8c3db9",
-                                                    border: "0.0625rem solid",
-                                                    padding: "0.75rem 1rem",
-                                                    fontSize: "1.1rem",
-                                                    cursor: "pointer",
-                                                    WebkitFontSmoothing: "antialiased",
-                                                    MozOsxFontSmoothing: "grayscale",
-                                                    fontFeatureSettings: "'ss01' on, 'ss02' on, 'ss03' on, 'ss04' on, 'ss05' on",
-                                                    height: "3.5rem",
-                                                    display: "flex",
-                                                    alignItems: "center",
-                                                    width: "auto",
-                                                    minWidth: "200px"
-                                                }}
-                                                aria-labelledby="navbarDropdownMenuLink"
-                                                >
-                                                    <option value={-1} key={-1} style={{ 
-                                                    background: "#1a1a1a", 
-                                                    color: "#e5e5e5",
-                                                    padding: "0.75rem 1rem",
-                                                    height: "3rem",
-                                                    display: "flex",
-                                                    alignItems: "center"
-                                                }}>Example Programs</option>
-                                                    {programExamples.map(option => React.cloneElement(option, {
-                                                        style: { 
-                                                            background: "#1a1a1a", 
-                                                            color: "#e5e5e5", 
-                                                            cursor: "pointer",
-                                                            padding: "0.75rem 1rem",
-                                                            height: "3rem",
-                                                            display: "flex",
-                                                            alignItems: "center"
-                                                    }
-                                                }))}
-                                                </select>
-                                        </div>
                                     </CardBody>
                                 </Card>
                             </Col>

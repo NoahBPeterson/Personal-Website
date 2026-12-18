@@ -11,25 +11,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
-      - name: Build frontend
+      # Builds the Lox interpreter (vendor/csLox) to WebAssembly.
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build site
         run: |
           cd personal-site
           bun install --frozen-lockfile
           bun run build
-
-      - name: Ensure runtime dependencies
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.LIGHTSAIL_HOST }}
-          username: ${{ secrets.LIGHTSAIL_USER }}
-          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
-          script: |
-            export PATH="/home/ubuntu/.bun/bin:$PATH"
-            command -v bun || curl -fsSL https://bun.sh/install | bash
 
       - name: Copy files to server
         uses: appleboy/scp-action@v0.1.7
@@ -37,33 +35,29 @@ jobs:
           host: ${{ secrets.LIGHTSAIL_HOST }}
           username: ${{ secrets.LIGHTSAIL_USER }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
-          source: "webserver/,personal-site/build/"
+          source: "personal-site/build/"
           target: "~/app"
-          overwrite: true
+          rm: true
 
-      - name: Create systemd service file
+      - name: Publish
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.LIGHTSAIL_HOST }}
           username: ${{ secrets.LIGHTSAIL_USER }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
           script: |
-            printf '%s\n' '[Unit]' 'Description=Personal Website Backend' 'After=network.target' '' '[Service]' 'Type=simple' 'User=ubuntu' 'WorkingDirectory=/home/ubuntu/app/webserver' 'Environment=BUN_INSTALL=/home/ubuntu/.bun' 'Environment=PATH=/home/ubuntu/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' 'ExecStart=/home/ubuntu/.bun/bin/bun run app.js' 'Restart=always' 'RestartSec=5' '' '[Install]' 'WantedBy=multi-user.target' | sudo tee /etc/systemd/system/personal-website.service > /dev/null
-            sudo systemctl daemon-reload
-            sudo systemctl enable personal-website
-
-      - name: Install deps and restart
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.LIGHTSAIL_HOST }}
-          username: ${{ secrets.LIGHTSAIL_USER }}
-          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
-          script: |
-            export PATH="/home/ubuntu/.bun/bin:$PATH"
-            cd ~/app/webserver
-            bun install --frozen-lockfile
+            set -e
+            # The site is fully static: Lox and the ucode language server run in
+            # the browser. Retire the old Bun backend if it is still installed.
+            if [ -f /etc/systemd/system/personal-website.service ]; then
+              sudo systemctl disable --now personal-website
+              sudo rm /etc/systemd/system/personal-website.service
+              sudo systemctl daemon-reload
+            fi
+            # Serve the precompressed .gz files the Lox runtime ships with.
+            echo 'gzip_static on;' | sudo tee /etc/nginx/conf.d/gzip-static.conf > /dev/null
+            sudo nginx -t
             sudo rm -rf /var/www/html/*
             sudo cp -r ~/app/personal-site/build/* /var/www/html/
-            sudo systemctl restart personal-website
             sudo systemctl reload nginx
             echo "Deploy complete"

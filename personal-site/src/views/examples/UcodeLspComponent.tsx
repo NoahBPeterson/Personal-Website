@@ -1,5 +1,6 @@
 import React from "react";
 import { Card, CardBody, Row, Col } from "reactstrap";
+import { ucodeExamples } from "../../examples/programs";
 
 type UcodeEditorComponent = React.ComponentType<{
 	value?: string;
@@ -13,20 +14,9 @@ type UcodeEditorComponent = React.ComponentType<{
 // path renders the same fallback on both server and client until the chunk
 // loads, so hydration stays clean.
 
-function apiBase(): string {
-	const hostname = window.location.hostname || "localhost";
-	const protocol = window.location.protocol;
-	if (window.location.port !== "" && window.location.port !== "80" && window.location.port !== "443") {
-		return `${protocol}//${hostname}:5001`;
-	}
-	return `${protocol}//${hostname}`;
-}
-
 export default function UcodeLspComponent() {
 	const [programText, setProgramText] = React.useState('// Try hovering over functions to see types!\nlet double = x => x * 2;\nlet nums = [1, 2, 3, 4, 5];\n\nlet doubled = map(nums, double);\nlet evens = filter(nums, x => x % 2 == 0);\n\nprintf("Doubled: %s\\n", join(", ", map(doubled, x => "" + x)));\nprintf("Evens: %s\\n", join(", ", map(evens, x => "" + x)));');
-	const [programExamples, setProgramExamples] = React.useState<JSX.Element[]>([]);
 	const [UcodeEditor, setUcodeEditor] = React.useState<UcodeEditorComponent | null>(null);
-	const fetchedRef = React.useRef(false);
 
 	React.useEffect(() => {
 		let cancelled = false;
@@ -36,42 +26,10 @@ export default function UcodeLspComponent() {
 		return () => { cancelled = true; };
 	}, []);
 
-	const getExamples = async () => {
-		if (fetchedRef.current) return;
-		fetchedRef.current = true;
-		const result = await fetch(`${apiBase()}/ucodeExamples`, {
-			method: 'get',
-			headers: {
-				'Content-Type': 'application/json',
-			}
-		});
-		const body = await result.json();
-		const items: JSX.Element[] = [];
-		for (const [index, value] of body.entries()) {
-			items.push(
-				<option
-					style={{ cursor: 'pointer' }}
-					value={index}
-					key={index}
-					onTouchStart={() => getExampleText(index)}
-					onClick={() => getExampleText(index)}
-				>
-					{value}
-				</option>
-			);
-		}
-		setProgramExamples(items);
+	const loadExample = async (index: number) => {
+		const example = ucodeExamples[index];
+		if (example) setProgramText(await example.load());
 	};
-
-	const getExampleText = async (chosenExample: number) => {
-		const result = await fetch(`${apiBase()}/ucodeExamples/${chosenExample}`, {
-			method: 'post',
-		});
-		const body = await result.text();
-		setProgramText(body);
-	};
-
-	React.useEffect(() => { getExamples(); }, []);
 
 	return (
 		<>
@@ -102,8 +60,7 @@ export default function UcodeLspComponent() {
 				<Col md="6" className="d-flex justify-content-end">
 					<select
 						name="options"
-						onClick={() => getExamples()}
-						onChange={e => { const v = parseInt(e.target.value); if (v >= 0) getExampleText(v); }}
+						onChange={e => loadExample(parseInt(e.target.value))}
 						className="form-control font-mono"
 						style={{
 							background: "#1a1a1a",
@@ -132,8 +89,8 @@ export default function UcodeLspComponent() {
 							display: "flex",
 							alignItems: "center"
 						}}>Example Programs</option>
-						{programExamples.map(option => React.cloneElement(option, {
-							style: {
+						{ucodeExamples.map((example, index) => (
+							<option value={index} key={example.name} style={{
 								background: "#1a1a1a",
 								color: "#e5e5e5",
 								cursor: "pointer",
@@ -141,8 +98,8 @@ export default function UcodeLspComponent() {
 								height: "3rem",
 								display: "flex",
 								alignItems: "center"
-							}
-						}))}
+							}}>{example.name}</option>
+						))}
 					</select>
 				</Col>
 			</Row>

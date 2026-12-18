@@ -1,0 +1,6 @@
+[submodule "personal-site/vendor/ucode-lsp"]
+	path = personal-site/vendor/ucode-lsp
+	url = https://github.com/NoahBPeterson/ucode-lsp.git
+[submodule "personal-site/vendor/csLox"]
+	path = personal-site/vendor/csLox
+	url = https://github.com/NoahBPeterson/csLox.git
